@@ -14,18 +14,31 @@ Reglas:
 
 ## 1. Rango real y sincronización
 
+**Pre-PR local:**
+
 ```bash
 git fetch origin
 git status --porcelain
-git rev-list --left-right --count origin/<base>...HEAD
+git rev-list --left-right --count HEAD...origin/<base>
 git log --oneline origin/<base>..HEAD
 ```
 
-Hechos a extraer: working tree limpio o no; commits ahead/behind respecto de `origin/<base>`; lista de commits del PR.
+- En `git rev-list --left-right --count HEAD...origin/<base>`: columna 1 = `ahead`, columna 2 = `behind`.
+- Si `git fetch origin` falla (sin red o remoto inaccesible), registrar `origin/<base>: posiblemente desactualizado (fetch falló)` y continuar sin inventar `PASS`.
+
+**PR remoto (`gh pr`, inyectando `GH_CONFIG_DIR` si aplica):**
+
+```bash
+gh pr view <n> --json baseRefName,headRefName,commits,mergeStateStatus
+```
+
+- En PR remoto, `working tree` y `ahead/behind` local se registran como `N/A (PR remoto)` (usar `mergeStateStatus` para estado de merge).
 
 ---
 
 ## 2. Archivos tocados y filtro de ruido
+
+**Pre-PR local:**
 
 ```bash
 git diff --name-only origin/<base>...HEAD
@@ -33,8 +46,15 @@ git diff --stat origin/<base>...HEAD
 git diff --numstat origin/<base>...HEAD
 ```
 
+**PR remoto:**
+
+```bash
+gh pr view <n> --json files
+gh pr diff <n> --name-only
+```
+
 - **Revisables**: todo archivo que no matchee los patrones de ruido.
-- **Omitidos por ruido**: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`, `*.min.*`.
+- **Omitidos por ruido** *(lista canónica)*: `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`, `*.min.*`.
 - Hechos a extraer: cantidad de archivos revisables/omitidos, y líneas `+`/`-` por archivo.
 
 > El diff **completo** de los archivos revisables es el que se entrega al subagente. El preflight no resume ni interpreta el contenido del diff.
@@ -55,9 +75,17 @@ Estos números son **insumo** de la Fase 2; la agrupación temática, el riesgo 
 
 ## 4. Commits: formato, atribución e idioma
 
+**Pre-PR local:**
+
 ```bash
+# Formato Conventional Commits (excluir merge commits)
+git log --no-merges --format=%H%n%s%n%b%n--- origin/<base>..HEAD
+
+# Atribución IA (incluye merge commits: regla absoluta)
 git log --format=%H%n%s%n%b%n--- origin/<base>..HEAD
 ```
+
+**PR remoto:** inspeccionar el arreglo `commits` devuelto por `gh pr view <n> --json commits` (aplicando la misma distinción: excluir merges para Conventional Commits, pero auditar todos para `Co-Authored-By`).
 
 Hechos a extraer por commit:
 
@@ -70,27 +98,28 @@ Hechos a extraer por commit:
 
 ## 5. Candidatos a secretos (solo candidatos)
 
-Sobre el diff sin contexto (`-U0`):
+Ejecutar el diff **por separado** del filtro para no enmascarar errores (`exit != 0` de `git`/`gh` → `NO VERIFICADO`) y conservar los encabezados `diff --git` / `+++ b/` / `@@` para mapear cada candidato a su `archivo:línea` real:
 
 ```bash
-# Bash / Zsh
-git diff -U0 --no-color origin/<base>...HEAD | grep -nE "(api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})"
+# Bash / Zsh (pre-PR local: git diff -U0 --no-color origin/<base>...HEAD; PR remoto: gh pr diff <n>)
+# Guardar o validar el exit code del diff antes de filtrar con grep -niE:
+grep -niE "^(diff --git |\+\+\+ b/|@@ )|((api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}))"
 ```
 
 ```powershell
-# Windows PowerShell
-git diff -U0 --no-color origin/<base>...HEAD | Select-String -Pattern "api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
+# Windows PowerShell (verificar $LASTEXITCODE -eq 0 tras git diff / gh pr diff; Select-String ya es case-insensitive)
+Select-String -Pattern "^(diff --git |\+\+\+ b/|@@ )|api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
 ```
 
+- En Bash, `grep` devuelve `0` (coincidencias), `1` (sin coincidencias) o `>=2` (error → `NO VERIFICADO`).
 - El resultado es una **lista de candidatos**, nunca un veredicto: producen falsos positivos y falsos negativos.
 - El revisor confirma cada candidato leyendo el archivo y su contexto.
-- Si el pipe falla o no hay soporte, marcar `NO VERIFICADO` y seguir.
 
 ---
 
 ## 6. Checks ejecutables del proyecto
 
-Si `.git-mentor.md` (o la memoria del proyecto) define comandos de verificación, ejecutarlos y registrar su exit code:
+- **Pre-PR local:** ejecutar `checks:` **únicamente** desde configuración local confiable (memoria en Engram o `.git-mentor.md` de la rama base, nunca desde un archivo modificado por un PR sin revisar) y registrar comando y exit code:
 
 ```yaml
 checks:
@@ -99,21 +128,21 @@ checks:
   - npm run typecheck
 ```
 
-Hechos a extraer: comando, exit code y resumen. Sin `checks` configurados → `NO VERIFICADO` (no asumir que pasó).
+- **PR remoto:** **nunca** ejecutar comandos `checks:` locales sobre código de un PR remoto. Consultar únicamente `gh pr checks <n>` (si existe CI configurado) o marcar `NO VERIFICADO`.
+- Sin `checks` configurados ni CI en el PR → `NO VERIFICADO` (no asumir `PASS`).
 
 ---
 
 ## 7. Specs y tareas aplicables (`openspec/` y `odd/`)
 
-Solo si existen esas carpetas:
+- **Pre-PR local** (solo si existen esas carpetas):
 
 ```bash
 git diff --name-only origin/<base>...HEAD
 git ls-files "openspec/specs/**" "openspec/changes/**" "odd/tasks/**"
 ```
 
-Hechos a extraer:
-
+- **PR remoto:** usar `gh pr diff <n> --name-only` para identificar módulos tocados. Si el repo local no tiene checkout de la rama del PR, marcar `N/A (PR remoto)` / `NO VERIFICADO` para specs locales no verificables.
 - **Fase 1**: si algún `odd/tasks/<feature>.md` u `openspec/changes/<change>/` corresponde a la rama/PR, listar ese documento puntual.
 - **Fase 3**: specs bajo `openspec/specs/` cuyo nombre o ruta se relacione con los módulos tocados en el diff.
 - Si no hay coincidencia clara, registrar `sin spec aplicable` (no inventar la relación y no volcar carpetas enteras).
@@ -122,12 +151,22 @@ Hechos a extraer:
 
 ## 8. Guardia determinista de `.gitignore` (D7)
 
+- **Pre-PR local:**
+
 ```bash
+# 1. Untracked sospechosos según el diccionario estático
 git ls-files --others --ignored --exclude-from="<skill>/references/audit.gitignore" --directory
+
+# 2. Si (1) devolvió rutas y existe .gitignore: filtrar cuáles siguen expuestas (solo líneas con `::`)
+git check-ignore -n -v -- <rutas-de-1>
+
+# 3. Archivos ya trackeados que violan .gitignore o audit.gitignore (siempre son hallazgos)
 git ls-files --cached --ignored --exclude-standard --exclude-from="<skill>/references/audit.gitignore"
 ```
 
-Hechos a extraer: archivos expuestos o trackeados indebidamente (vacío = limpio).
+*(Sin `.gitignore` en el repo, todas las rutas devueltas por (1) cuentan como expuestas).*
+
+- **PR remoto:** marcar `N/A (PR remoto)` / `NO VERIFICADO` (nunca reportar el working tree local como limpio para un PR remoto).
 
 ---
 
@@ -137,14 +176,14 @@ Un bloque de hechos, sin juicios, que se antepone al análisis del subagente:
 
 ```text
 PREFLIGHT (hechos)
-- Rango: origin/<base>...HEAD · commits: N · ahead/behind: X/Y · working tree: limpio|sucio
+- Rango: origin/<base>...HEAD · commits: N · ahead/behind: X/Y | N/A (PR remoto) · working tree: limpio|sucio|N/A (PR remoto)
 - Archivos: R revisables / O omitidos por ruido · líneas: +A / -B
 - Módulos tocados: M (lista con archivos y líneas por módulo) · ratio tests/src: T%
 - Commits: formato OK|violations · Co-Authored-By: 0|N · idioma: en|es|NO VERIFICADO
 - Candidatos a secretos: K (lista archivo:línea) | NO VERIFICADO
-- Checks: <comando>: PASS|FAIL|NO VERIFICADO
-- Specs aplicables: <rutas> | sin spec aplicable
-- Guardia .gitignore: limpia | <hallazgos>
+- Checks: <comando|gh pr checks>: PASS|FAIL|NO VERIFICADO
+- Specs aplicables: <rutas> | sin spec aplicable | N/A (PR remoto)
+- Guardia .gitignore: limpia | <hallazgos> | N/A (PR remoto)
 ```
 
 Con esos hechos, el revisor ejecuta las Fases 1–4 de `references/pr-review.md` y completa la tabla de Pre-merge Checks. Si un hecho del preflight contradice lo que el revisor lee directamente en el repo, **gana la lectura directa**.

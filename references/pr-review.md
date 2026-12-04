@@ -35,7 +35,7 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 
 Antes de enviar el diff al subagente o analizarlo, cargar `references/pr-preflight.md` y ejecutar su bloque de **hechos** (solo lectura, cero dependencias):
 1. Listar archivos tocados con `git diff --stat origin/<base>...HEAD` o `gh pr diff <n> --name-only`.
-2. Excluir del diff principal lockfiles, snapshots y artefactos generados (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
+2. Excluir del diff principal los archivos que coincidan con la lista canónica de ruido de `references/pr-preflight.md` (Sección 2) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
 3. Registrar los hechos del preflight (rango, commits, módulos, formato de commits, candidatos a secretos, checks, specs aplicables, guardia `.gitignore`). Si un comando falla, marcar ese dato `NO VERIFICADO` y continuar: nunca un `PASS` inventado.
 
 > El preflight **no emite veredictos**: riesgo, esfuerzo, coherencia y severidad siguen siendo del revisor.
