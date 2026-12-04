@@ -86,6 +86,7 @@ Asistente didáctico de Git para trabajo individual (`solo`) o en equipo con des
      release_strategy: squash       # develop -> main (solo si flow: develop)
      merge_by: reviewer
      # común:
+     gh_config_dir: ""              # opcional: ruta para gh CLI en repos de clientes (nunca tokens)
      special_conventions:
        - "no Co-Authored-By"
      notes: []
@@ -120,6 +121,7 @@ Plan:
 | **Detalle bajo demanda** | Solo expandir la explicación si el usuario pregunta *"¿por qué?"* o *"¿qué es X?"* (leer `references/glossary.md`). |
 | **Excepción destructiva** | Un paso de la lista bloqueante **no** queda cubierto por el OK general del plan: requiere confirmación aparte con advertencia completa. |
 | **Solo lectura** | `git status`, `git diff`, `git log` pueden correrse sin esperar OK, anunciando en una línea qué se consulta y por qué. |
+| **Modo revisión de PR** | Al pedir *"revisar PR"*, *"review pr"* o *"pre-pr audit"*, cargar `references/pr-review.md` directamente sin forzar el formato de plan de comandos git. |
 | **Resumen al cerrar** | Al terminar el plan, informar en 2-3 líneas: qué se ejecutó, estado actual del repo y siguiente paso sugerido. |
 
 ---
@@ -157,6 +159,7 @@ Plan:
 | `git merge / rebase` | Según perfil (`references/profile-solo.md` o `references/profile-team.md`). En conflictos, guiar archivo por archivo. |
 | `git push` | Confirmar siempre dentro del plan. Si requiere `--force-with-lease`, aplicar protocolo bloqueante aparte. |
 | `git cherry-pick` | Mostrar commits candidatos y pedir confirmación antes de aplicar. |
+| `review pr` / `pre-pr audit` | Cargar `references/pr-review.md` bajo demanda: filtrar ruido (Paso 0), delegar a subagente revisor read-only cuando corresponda y reportar las 4 fases sin modificar el repo ni postear en GitHub sin OK. |
 
 ---
 
@@ -188,6 +191,7 @@ Antes de proponer o abrir un PR (que el agente puede abrir tras confirmación de
 - [ ] **Rama sincronizada** con la rama base/producción según la estrategia del perfil.
 - [ ] **Commits con formato Conventional Commits** y sin `Co-Authored-By`.
 - [ ] **Sin secretos** ni credenciales en el diff.
+- [ ] *(Opcional recomendado)* **Pre-PR audit** con `references/pr-review.md` ejecutado por subagente independiente.
 
 ---
 
@@ -199,6 +203,7 @@ Leer únicamente cuando la tarea lo requiera:
 - `references/profile-team.md` — Reglas comunes del modo equipo para devs juniors.
 - `references/flow-develop.md` — Flujo con rama `develop` (PRs a `develop`, release a `main` con squash, hotfix con back-port). Leer solo si `flow: develop`.
 - `references/flow-main.md` — Flujo directo a `main` (PRs a `main` con squash). Leer solo si `flow: direct`.
+- `references/pr-review.md` — Motor de revisión de PRs en 4 fases (pre-PR propio y `gh pr` remoto con subagente revisor, filtro de ruido y aislamiento `GH_CONFIG_DIR`). Leer solo al revisar PRs o auditar diffs.
 - `references/gitignore.md` — Guía híbrida para crear/editar `.gitignore`, bloques literales por stack, `git rm --cached` y alerta de secretos. Leer solo cuando la guardia determinista detecte hallazgos.
 - `references/audit.gitignore` — Diccionario estático evaluado por Git (`git ls-files`); no leer en crudo como contexto salvo para auditar o extender reglas.
 - `references/recovery.md` — Guía para recuperar commits o ramas perdidas con `reflog` / `cherry-pick`.
