@@ -1,0 +1,96 @@
+# Revisión de PRs y Pre-PR Audit (D8)
+
+Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o revisar PRs de terceros/clientes en GitHub. **No usa el formato de "plan de comandos git"** salvo que luego el usuario decida aplicar cambios o ejecutar acciones sobre el repo.
+
+---
+
+## 1. Dos entradas, un mismo motor
+
+| Entrada | Fuente de verdad | Cuándo delegar a subagente | Qué se hace con los fixes (Fase 4) |
+|---|---|---|---|
+| **Pre-PR (cambios propios)** | `git fetch origin` + `git diff origin/<base>...HEAD` (o `--cached` / working tree) + commits locales o descripción. *(En `solo`, combinar con la auditoría commit por commit de `references/profile-solo.md`)* | **Siempre** (elimina sesgo del autor) | Se pueden aplicar en la rama local si el usuario aprueba los hallazgos |
+| **PR remoto (`gh pr`)** | `gh pr view <n> --json title,body,baseRefName,headRefName,files,commits` + `gh pr diff <n>` | Si el diff es mediano/grande o si el usuario/agente participó en la PR | Salen como reporte + prompts listos para el autor o para comentar (nunca postear sin OK explícito) |
+
+---
+
+## 2. Prioridad de reglas locales y credenciales
+
+### Orden de prioridad de reglas del proyecto
+1. `.git-mentor.md` en la raíz del repositorio (reglas compartidas del equipo/cliente).
+2. Memoria en Engram (`git-mentor:project:{nombre}`).
+3. Defaults de `git-mentor`.
+
+> **Repos de clientes:** si las reglas son solo personales y el cliente no usa `.git-mentor.md`, guardarlas en Engram o ignorarlas en `.git/info/exclude` — nunca commitear archivos propios sin permiso.
+
+### Aislamiento de credenciales (clientes)
+- **Git / SSH**: usar carpetas dedicadas con `includeIf` en `~/.gitconfig` (en Windows: `gitdir/i:C:/clientes/cliente-a/` con forward slashes y `/` final) apuntando a identidad y clave SSH propias.
+- **GitHub CLI (`gh`)**: usar `GH_CONFIG_DIR` por cliente con ruta absoluta o `$HOME` (nunca `~` dentro de comillas, porque ni el shell ni `gh` lo expanden):
+  - **Bash / Zsh**: `GH_CONFIG_DIR="$HOME/.config/gh-cliente-a" gh pr diff 42`
+  - **PowerShell**: `$env:GH_CONFIG_DIR="$HOME\.config\gh-cliente-a"; gh pr diff 42`
+  **Nunca** guardar tokens en Engram ni imprimir `GH_TOKEN` en comandos o reportes. Si la memoria del proyecto tiene `gh_config_dir`, debe ser una ruta absoluta para inyectarla de forma segura.
+
+---
+
+## 3. Paso 0 determinista (antes de revisar)
+
+Antes de enviar el diff al subagente o analizarlo:
+1. Listar archivos tocados con `git diff --stat origin/<base>...HEAD` o `gh pr diff <n> --name-only`.
+2. Excluir del diff principal lockfiles, snapshots y artefactos generados (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
+
+---
+
+## 4. Delegación al subagente revisor (contexto limpio)
+
+Al delegar con la herramienta de subagente del entorno (ej. `subagent_run` en Pi; si el agente anfitrión no soporta subagentes, ejecutar las mismas 4 fases inline manteniendo el filtro del Paso 0):
+- **Entregar únicamente**:
+  1. Intención (título/descripción de la PR o mensajes de commit/tarea).
+  2. Diff filtrado (Paso 0).
+  3. Reglas aplicables (`.git-mentor.md` > Engram > defaults).
+- **Permiso read-only sobre el repo**: el subagente puede leer archivos vecinos, tipos y callers para verificar contexto y evitar falsos positivos, pero **tiene prohibido editar archivos o ejecutar acciones destructivas**.
+
+---
+
+## 5. Flujo de revisión en 4 fases
+
+### Fase 1 — Coherencia (Intención vs. Diff)
+- Contrastar lo que promete la descripción de la PR (o el ticket/commits) contra lo que realmente hace el diff.
+- Si existe un documento de cambio activo en `odd/tasks/<feature>.md` o `openspec/changes/<change>/` para esta rama/PR, usarlo como fuente de verdad de la intención (solo ese cambio puntual, nunca toda la carpeta).
+- Marcar explícitamente: requisitos faltantes, cambios ocultos fuera de alcance (*scope creep* / funcionalidad no diseñada) o discrepancias entre título/descripción y código.
+
+### Fase 2 — Agrupación por temas e impacto
+- Agrupar los archivos cambiados por módulo o responsabilidad (no por orden alfabético).
+- Estimar el **riesgo de merge** (`Bajo` | `Medio` | `Alto`) con justificación breve (superficie tocada, contratos públicos, migraciones, concurrencia, cobertura de tests).
+- Estimar el **esfuerzo de revisión** (`1/5` a `5/5` + tiempo aproximado para un revisor humano) según complejidad y superficie del diff.
+- Incluir un diagrama Mermaid chico **solo si** el cambio cruza 3+ módulos o modifica flujos/contratos críticos.
+
+### Fase 3 — Auditoría técnica y reglas locales
+- Buscar: bugs lógicos, casos borde sin cubrir, problemas de seguridad (secretos, validación, permisos, inyección), regresiones y violaciones a las reglas locales.
+- Si el repo usa `openspec/specs/`, contrastar los cambios contra las specs vivas **únicamente de los módulos tocados en el diff** (nunca volcar carpetas enteras ni historial) para detectar cambios técnicamente prolijos que alteran contratos o decisiones sin diseño previo.
+- **Regla anti-ruido**: reportar solo hallazgos con **evidencia concreta** (`archivo:línea` + escenario de falla real o regla/spec explícita violada). Evitar nitpicks cosméticos sin impacto.
+
+### Fase 4 — Hallazgos accionables
+Presentar los hallazgos ordenados por severidad:
+- **Crítico** (bloqueante: bug seguro, vulnerabilidad, pérdida de datos, contrato roto)
+- **Mayor** (alto riesgo: edge case probable, falta de test en lógica clave, violación de regla local importante)
+- **Menor** (mejora clara sin riesgo de bloqueo)
+
+Para cada hallazgo **Crítico** y **Mayor**, incluir:
+1. Ubicación (`archivo:línea`) y explicación concreta del problema.
+2. **Prompt exacto de corrección**, listo para copiar o ejecutar sobre ese archivo/función.
+
+### Pre-merge Checks (resumen estructurado)
+Cerrar el reporte con una tabla breve de estado:
+
+| Check | Estado | Notas |
+|---|---|---|
+| Coherencia PR ↔ Diff | `PASS` / `FAIL` | — |
+| Tests / Lint / Types | `PASS` / `FAIL` / `NO VERIFICADO` | Indicar qué corrió o qué falta |
+| Seguridad y secretos | `PASS` / `FAIL` | — |
+| Reglas locales | `PASS` / `FAIL` / `N/A` | `.git-mentor.md` / Engram |
+
+---
+
+## 6. Cierre según entrada
+
+- **Pre-PR (cambios propios)**: preguntar si el usuario quiere aplicar alguno de los prompts de corrección en su rama local antes de abrir el PR.
+- **PR remoto**: entregar el reporte y los prompts listos para enviar al autor o convertir en comentarios. **Nunca** publicar comentarios, aprobar ni mergear en GitHub sin confirmación explícita.

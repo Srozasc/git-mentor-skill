@@ -36,6 +36,7 @@ D:\desarrollo\skills\git-mentor\
     ├── profile-team.md          # reglas comunes del modo equipo (juniors)
     ├── flow-develop.md          # flujo con rama develop (PRs a develop, release a main)
     ├── flow-main.md             # flujo directo a main (PRs a main)
+    ├── pr-review.md             # motor de revisión en 4 fases (pre-PR propio + PR remoto vía gh)
     ├── recovery.md              # recuperación de huérfanos
     └── glossary.md              # glosario didáctico
 ```
@@ -50,6 +51,7 @@ flowchart LR
     S -.->|"si git check-ignore / ls-files detecta hallazgos"| GI["references/gitignore.md + audit.gitignore"]
     S -.->|"si hay que recuperar commits"| R["references/recovery.md"]
     S -.->|"si el usuario pregunta qué es X"| G["references/glossary.md"]
+    S -.->|"si pide revisar PR o pre-PR audit"| PR["references/pr-review.md"]
 ```
 
 ---
@@ -188,6 +190,14 @@ git check-ignore -n -v -- <rutas-de-1>
 - **Integración en el plan actual**: la creación/actualización de `.gitignore` y el eventual `git rm --cached` se incluyen como primeros pasos del mismo plan que pidió el usuario, sumando `.gitignore` al commit en curso.
 - **Alerta de secretos en el historial**: si un archivo detectado en `--cached` pertenece a `# [SECRETS]` y ya figura en commits previos (`git log -1 -- <archivo>`), el agente advierte explícitamente que `git rm --cached` no borra el historial pasado y que la credencial debe rotarse/revocarse de inmediato.
 
+### 3.6 Revisión de PRs y pre-PR audit (D8)
+
+Flujo analítico de solo lectura que comparte **un mismo motor en 4 fases** (`references/pr-review.md`) con **dos entradas**:
+- **Pre-PR (cambios propios)**: toma `git diff <base>...HEAD` (o staged/worktree) y delega **siempre** a un subagente revisor independiente con contexto limpio + acceso read-only al repo para evitar sesgo del autor.
+- **PR remoto (`gh pr`)**: toma `gh pr view` + `gh pr diff` (inyectando `GH_CONFIG_DIR` por cliente si está configurado, nunca tokens) y delega a subagente cuando el diff es mediano/grande o el usuario participó en la PR.
+
+Antes de delegar, un **Paso 0 determinista** (`--stat` / `--name-only`) filtra lockfiles, snapshots y artefactos de build para no desperdiciar contexto. Las reglas locales siguen prioridad `.git-mentor.md` (repo) > Engram (`git-mentor:project:{nombre}`) > defaults. Si el repo tiene `odd/` u `openspec/`, se consultan de forma selectiva (cambio activo en `odd/tasks/` u `openspec/changes/` para Fase 1; `openspec/specs/` filtrado al módulo tocado para Fase 3, nunca carpetas completas). En Fase 2 se estima riesgo de merge y esfuerzo de revisión (`1/5`–`5/5`), en Fase 4 se entregan prompts de corrección únicamente para hallazgos Críticos y Mayores con evidencia `archivo:línea`, y se cierra con una tabla de Pre-merge Checks (`PASS`/`FAIL`/`NO VERIFICADO`).
+
 ---
 
 ## 4. Perfiles
@@ -261,6 +271,7 @@ merge_strategy: squash         # feature -> destino
 release_strategy: squash       # develop -> main (solo si flow: develop)
 merge_by: reviewer
 # común
+gh_config_dir: ""              # opcional (solo ruta para gh CLI en clientes; nunca tokens)
 special_conventions:
   - "no Co-Authored-By"
 notes: []
@@ -279,6 +290,7 @@ notes: []
 | D5 | ¿El agente puede abrir el PR, o solo prepara título y descripción y el junior lo abre? | **Decidido (2026-11-13): el agente lo abre tras confirmación** del título y la descripción; nunca mergea. |
 | D6 | ¿El repositorio en modo equipo usa rama `develop` o trabaja directo a `main`? | **Decidido (2026-11-13): se pregunta en la activación**, después de confirmar que es un proyecto de equipo. Opciones: `develop` (PRs a `develop`, release a `main` con squash, back-port de hotfix) o `direct` (PRs directo a `main`). Se persiste como `flow` en la memoria del proyecto. |
 | D7 | ¿Cómo asiste la skill con `.gitignore` sin depender de lo que "vea a ojo" cada LLM ni de runtimes externos? | **Decidido (2026-11-14): guardia determinista en `git status` / pre-commit usando el motor nativo de Git (`git ls-files` + `git check-ignore`) contra `references/audit.gitignore` + guía bajo demanda `references/gitignore.md`.** Alcance híbrido (plantilla por stack si no existe `.gitignore`; adición quirúrgica si ya existe) e integración de `.gitignore` + `git rm --cached` dentro del mismo plan actual. |
+| D8 | ¿Cómo se integra la revisión de PRs (propios y de terceros/clientes) sin inflar `AGENTS.md` ni duplicar lógica? | **Decidido (2026-12-04): módulo bajo demanda `references/pr-review.md` con 2 entradas (`pre-PR` local y `gh pr` remoto) y 1 motor en 4 fases.** Paso 0 determinista filtra lockfiles/artefactos; prioridad de reglas `.git-mentor.md` > Engram > defaults; aislamiento de credenciales vía `includeIf` + `GH_CONFIG_DIR` (solo ruta); subagente revisor independiente con contexto limpio y acceso read-only; prompts de fix solo para hallazgos Críticos/Mayores con evidencia `archivo:línea`. |
 
 ### 6.1 Flujos disponibles en modo `team` (D6)
 

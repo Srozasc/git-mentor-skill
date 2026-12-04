@@ -97,10 +97,10 @@ git push origin pre-pr-audit
 Antes de abrir el PR de `dev` a `main`, ejecutar:
 
 ```bash
-git log --oneline main..dev
+git fetch origin && git log --oneline origin/main..dev
 ```
 
-Revisar commit por commit con el usuario:
+Revisar commit por commit con el usuario (y complementar con la auditoría de diff en 4 fases de `references/pr-review.md` mediante subagente independiente):
 - ¿El subject sigue siendo relevante?
 - ¿El scope es claro?
 - ¿El cambio todavía aplica al estado actual del proyecto?
@@ -127,7 +127,7 @@ En el perfil `solo` **NUNCA** hacer:
 
 ## PR Workflow en `solo`
 
-1. Ejecutar el **Pre-PR audit** (`git log --oneline main..dev`) y la **Pre-PR checklist** de `SKILL.md`.
+1. Ejecutar el **Pre-PR audit** (`git fetch origin && git log --oneline origin/main..dev` + auditoría de diff en `references/pr-review.md`) y la **Pre-PR checklist** de `SKILL.md`.
 2. Proponer título y descripción agrupando los commits por scope:
    ```markdown
    ## Cambios incluidos
