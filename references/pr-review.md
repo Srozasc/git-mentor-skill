@@ -93,4 +93,7 @@ Cerrar el reporte con una tabla breve de estado:
 ## 6. Cierre según entrada
 
 - **Pre-PR (cambios propios)**: preguntar si el usuario quiere aplicar alguno de los prompts de corrección en su rama local antes de abrir el PR.
-- **PR remoto**: entregar el reporte y los prompts listos para enviar al autor o convertir en comentarios. **Nunca** publicar comentarios, aprobar ni mergear en GitHub sin confirmación explícita.
+- **PR remoto**: entregar el reporte y los prompts listos para el autor, y **ofrecer explícitamente la opción de publicar el comentario en el PR** (`gh pr comment <n> --body-file ...` o `gh pr review <n> --comment --body-file ...`, inyectando `GH_CONFIG_DIR` si aplica). Si el usuario acepta:
+  1. Redactar un comentario claro y colaborativo en el idioma del repo/PR (resumen + hallazgos con `archivo:línea` y prompts de corrección; opcionalmente apoyado en `comment-writer`).
+  2. Mostrar el texto exacto del comentario como vista previa y pedir **confirmación explícita** antes de publicarlo.
+  3. **Nunca** publicar comentarios, aprobar ni mergear en GitHub sin ese OK previo.
