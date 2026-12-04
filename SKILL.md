@@ -159,7 +159,7 @@ Plan:
 | `git merge / rebase` | Según perfil (`references/profile-solo.md` o `references/profile-team.md`). En conflictos, guiar archivo por archivo. |
 | `git push` | Confirmar siempre dentro del plan. Si requiere `--force-with-lease`, aplicar protocolo bloqueante aparte. |
 | `git cherry-pick` | Mostrar commits candidatos y pedir confirmación antes de aplicar. |
-| `review pr` / `pre-pr audit` | Cargar `references/pr-review.md` bajo demanda: filtrar ruido (Paso 0), delegar a subagente revisor read-only cuando corresponda y reportar las 4 fases sin modificar el repo ni postear en GitHub sin OK. |
+| `review pr` / `pre-pr audit` | Cargar `references/pr-review.md` bajo demanda: ejecutar el preflight de hechos (`references/pr-preflight.md`), filtrar ruido, delegar a subagente revisor read-only cuando corresponda y reportar las 4 fases sin modificar el repo ni postear en GitHub sin OK. |
 
 ---
 
@@ -206,6 +206,7 @@ Leer únicamente cuando la tarea lo requiera:
 - `references/flow-develop.md` — Flujo con rama `develop` (PRs a `develop`, release a `main` con squash, hotfix con back-port). Leer solo si `flow: develop`.
 - `references/flow-main.md` — Flujo directo a `main` (PRs a `main` con squash). Leer solo si `flow: direct`.
 - `references/pr-review.md` — Motor de revisión de PRs en 4 fases (pre-PR propio y `gh pr` remoto con subagente revisor, filtro de ruido y aislamiento `GH_CONFIG_DIR`). Leer solo al revisar PRs o auditar diffs.
+- `references/pr-preflight.md` — Bloque determinista de hechos (solo lectura, cero dependencias) que se ejecuta antes de las 4 fases. Leer junto con `references/pr-review.md`.
 - `references/gitignore.md` — Guía híbrida para crear/editar `.gitignore`, bloques literales por stack, `git rm --cached` y alerta de secretos. Leer solo cuando la guardia determinista detecte hallazgos.
 - `references/audit.gitignore` — Diccionario estático evaluado por Git (`git ls-files`); no leer en crudo como contexto salvo para auditar o extender reglas.
 - `references/recovery.md` — Guía para recuperar commits o ramas perdidas con `reflog` / `cherry-pick`.
