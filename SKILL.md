@@ -188,9 +188,11 @@ Antes de proponer o abrir un PR (que el agente puede abrir tras confirmación de
 - [ ] **Tests verdes** y **lint / type-check limpios**.
 - [ ] **Sin archivos basura** (`nul`, `*.tar.gz`, `.env*`, artefactos de build).
 - [ ] **Working tree limpio**.
-- [ ] **Rama sincronizada** con la rama base/producción según la estrategia del perfil.
+- [ ] **Rama sincronizada contra `origin`** según la estrategia del perfil (`git fetch origin` obligatorio antes de preparar el PR; calcular commits con `origin/<base>..HEAD` y diff con `origin/<base>...HEAD`, nunca contra `<base>` local).
+- [ ] **Título y descripción fieles al diff real** (derivar título —con `scope` si todos los commits lo comparten— y bullets únicamente de `git log --oneline origin/<base>..HEAD` y `git diff --stat origin/<base>...HEAD`).
 - [ ] **Commits con formato Conventional Commits** y sin `Co-Authored-By`.
 - [ ] **Sin secretos** ni credenciales en el diff.
+- [ ] **Docs al día**: si el cambio agrega módulos, comandos o flags públicos, actualizar `README.md` / ayuda antes de abrir el PR.
 - [ ] *(Opcional recomendado)* **Pre-PR audit** con `references/pr-review.md` ejecutado por subagente independiente.
 
 ---
