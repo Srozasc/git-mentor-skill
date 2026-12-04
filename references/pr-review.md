@@ -8,8 +8,8 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 
 | Entrada | Fuente de verdad | Cuándo delegar a subagente | Qué se hace con los fixes (Fase 4) |
 |---|---|---|---|
-| **Pre-PR (cambios propios)** | `git diff <base>...HEAD` (o `--cached` / working tree) + commits locales o descripción | **Siempre** (elimina sesgo del autor) | Se pueden aplicar en la rama local si el usuario aprueba los hallazgos |
-| **PR remoto (`gh pr`)** | `gh pr view <n> --json title,body,baseRefName,headRefName,files` + `gh pr diff <n>` | Si el diff es mediano/grande o si el usuario/agente participó en la PR | Salen como reporte + prompts listos para el autor o para comentar (nunca postear sin OK explícito) |
+| **Pre-PR (cambios propios)** | `git fetch origin` + `git diff origin/<base>...HEAD` (o `--cached` / working tree) + commits locales o descripción. *(En `solo`, combinar con la auditoría commit por commit de `references/profile-solo.md`)* | **Siempre** (elimina sesgo del autor) | Se pueden aplicar en la rama local si el usuario aprueba los hallazgos |
+| **PR remoto (`gh pr`)** | `gh pr view <n> --json title,body,baseRefName,headRefName,files,commits` + `gh pr diff <n>` | Si el diff es mediano/grande o si el usuario/agente participó en la PR | Salen como reporte + prompts listos para el autor o para comentar (nunca postear sin OK explícito) |
 
 ---
 
@@ -24,21 +24,24 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 
 ### Aislamiento de credenciales (clientes)
 - **Git / SSH**: usar carpetas dedicadas con `includeIf` en `~/.gitconfig` (en Windows: `gitdir/i:C:/clientes/cliente-a/` con forward slashes y `/` final) apuntando a identidad y clave SSH propias.
-- **GitHub CLI (`gh`)**: usar `GH_CONFIG_DIR` por cliente (ej. `GH_CONFIG_DIR="~/.config/gh-cliente-a" gh pr diff 42`). **Nunca** guardar tokens en Engram ni imprimir `GH_TOKEN` en comandos o reportes. Si la memoria del proyecto tiene `gh_config_dir`, inyectarlo en el comando de lectura.
+- **GitHub CLI (`gh`)**: usar `GH_CONFIG_DIR` por cliente con ruta absoluta o `$HOME` (nunca `~` dentro de comillas, porque ni el shell ni `gh` lo expanden):
+  - **Bash / Zsh**: `GH_CONFIG_DIR="$HOME/.config/gh-cliente-a" gh pr diff 42`
+  - **PowerShell**: `$env:GH_CONFIG_DIR="$HOME\.config\gh-cliente-a"; gh pr diff 42`
+  **Nunca** guardar tokens en Engram ni imprimir `GH_TOKEN` en comandos o reportes. Si la memoria del proyecto tiene `gh_config_dir`, debe ser una ruta absoluta para inyectarla de forma segura.
 
 ---
 
 ## 3. Paso 0 determinista (antes de revisar)
 
 Antes de enviar el diff al subagente o analizarlo:
-1. Listar archivos tocados con `git diff --stat <base>...HEAD` o `gh pr diff <n> --name-only`.
+1. Listar archivos tocados con `git diff --stat origin/<base>...HEAD` o `gh pr diff <n> --name-only`.
 2. Excluir del diff principal lockfiles, snapshots y artefactos generados (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
 
 ---
 
 ## 4. Delegación al subagente revisor (contexto limpio)
 
-Al delegar con `subagent_run` (modelo independiente si está disponible):
+Al delegar con la herramienta de subagente del entorno (ej. `subagent_run` en Pi; si el agente anfitrión no soporta subagentes, ejecutar las mismas 4 fases inline manteniendo el filtro del Paso 0):
 - **Entregar únicamente**:
   1. Intención (título/descripción de la PR o mensajes de commit/tarea).
   2. Diff filtrado (Paso 0).

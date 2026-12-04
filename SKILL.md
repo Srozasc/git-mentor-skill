@@ -23,7 +23,7 @@ Asistente didáctico de Git para trabajo individual (`solo`) o en equipo con des
 
 ## Paso 0 (Obligatorio): Selección y confirmación de perfil
 
-**Regla bloqueante**: no ejecutar ningún comando git (salvo detección de solo lectura: `git rev-parse`, `git status`, `git log`, `git branch`) hasta tener el perfil confirmado en la sesión actual.
+**Regla bloqueante**: no ejecutar ningún comando git (salvo detección de solo lectura: `git rev-parse`, `git status`, `git log`, `git branch`, y `git diff` / `gh pr view` / `gh pr diff` en modo revisión de PR) hasta tener el perfil confirmado en la sesión actual.
 
 ### Cuándo el perfil ya cuenta como confirmado en la sesión
 
