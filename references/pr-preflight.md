@@ -85,7 +85,7 @@ git log --no-merges --format=%H%n%s%n%b%n--- origin/<base>..HEAD
 git log --format=%H%n%s%n%b%n--- origin/<base>..HEAD
 ```
 
-**PR remoto:** inspeccionar el arreglo `commits` devuelto por `gh pr view <n> --json commits` (aplicando la misma distinción: excluir merges para Conventional Commits, pero auditar todos para `Co-Authored-By`).
+**PR remoto:** inspeccionar el arreglo `commits` devuelto por `gh pr view <n> --json commits` (nota: `gh pr view` no expone `parents`, por lo que excluir merges ahí es heurístico por título `^Merge ` o requiere `gh api repos/{owner}/{repo}/pulls/<n>/commits` mirando `parents.length > 1`; auditar **todos** para `Co-Authored-By`).
 
 Hechos a extraer por commit:
 
@@ -98,20 +98,24 @@ Hechos a extraer por commit:
 
 ## 5. Candidatos a secretos (solo candidatos)
 
-Ejecutar el diff **por separado** del filtro para no enmascarar errores (`exit != 0` de `git`/`gh` → `NO VERIFICADO`) y conservar los encabezados `diff --git` / `+++ b/` / `@@` para mapear cada candidato a su `archivo:línea` real:
+Separar la **detección** de la **resolución de `archivo:línea`** para no romper el exit code `0/1` ni confundir números de línea del stream del diff con líneas reales del archivo:
 
 ```bash
-# Bash / Zsh (pre-PR local: git diff -U0 --no-color origin/<base>...HEAD; PR remoto: gh pr diff <n>)
-# Guardar o validar el exit code del diff antes de filtrar con grep -niE:
-grep -niE "^(diff --git |\+\+\+ b/|@@ )|((api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}))"
+# 1) Pre-PR local: acotar archivos que realmente matchean el patrón (exit 0 = sin error)
+git diff -i -G"(api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})" --name-only origin/<base>...HEAD
+
+# 2) PR remoto (o sobre el texto ya guardado de git diff -U0 --no-color): verificar exit code del diff primero
+# Filtrar SOLO contra el patrón de secretos (sin headers diff --git/@@ y sin -n):
+grep -iE "(api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})"
 ```
 
 ```powershell
 # Windows PowerShell (verificar $LASTEXITCODE -eq 0 tras git diff / gh pr diff; Select-String ya es case-insensitive)
-Select-String -Pattern "^(diff --git |\+\+\+ b/|@@ )|api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
+$matches = $diffOut | Select-String -Pattern "api[_-]?key|secret|token|password|passwd|private[_-]?key|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}"
 ```
 
-- En Bash, `grep` devuelve `0` (coincidencias), `1` (sin coincidencias) o `>=2` (error → `NO VERIFICADO`).
+- En Bash, `grep -iE` devuelve `0` (hay candidatos), `1` (0 candidatos) o `>=2` (error → `NO VERIFICADO`).
+- **Resolución de `archivo:línea`:** solo para los archivos que efectivamente matchearon, obtener el `archivo:línea` real leyendo el archivo (`git grep -niE` en local o el hunk `@@` correspondiente en `gh pr diff <n>`), nunca usando el número de línea del stream `grep -n`.
 - El resultado es una **lista de candidatos**, nunca un veredicto: producen falsos positivos y falsos negativos.
 - El revisor confirma cada candidato leyendo el archivo y su contexto.
 
@@ -176,7 +180,7 @@ Un bloque de hechos, sin juicios, que se antepone al análisis del subagente:
 
 ```text
 PREFLIGHT (hechos)
-- Rango: origin/<base>...HEAD · commits: N · ahead/behind: X/Y | N/A (PR remoto) · working tree: limpio|sucio|N/A (PR remoto)
+- Rango: origin/<base>...HEAD | <baseRefName>...<headRefName> · commits: N · ahead/behind: X/Y | mergeStateStatus: <estado> (PR remoto) · working tree: limpio|sucio|N/A (PR remoto)
 - Archivos: R revisables / O omitidos por ruido · líneas: +A / -B
 - Módulos tocados: M (lista con archivos y líneas por módulo) · ratio tests/src: T%
 - Commits: formato OK|violations · Co-Authored-By: 0|N · idioma: en|es|NO VERIFICADO
