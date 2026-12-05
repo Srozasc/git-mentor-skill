@@ -33,9 +33,12 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 
 ## 3. Paso 0 determinista (antes de revisar)
 
-Antes de enviar el diff al subagente o analizarlo:
+Antes de enviar el diff al subagente o analizarlo, cargar `references/pr-preflight.md` y ejecutar su bloque de **hechos** (solo lectura, cero dependencias):
 1. Listar archivos tocados con `git diff --stat origin/<base>...HEAD` o `gh pr diff <n> --name-only`.
-2. Excluir del diff principal lockfiles, snapshots y artefactos generados (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.lock`, `dist/`, `build/`, `*.snap`) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
+2. Excluir del diff principal los archivos que coincidan con la lista canónica de ruido de `references/pr-preflight.md` (Sección 2) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
+3. Registrar los hechos del preflight (rango, commits, módulos, formato de commits, candidatos a secretos, checks, specs aplicables, guardia `.gitignore`). Si un comando falla, marcar ese dato `NO VERIFICADO` y continuar: nunca un `PASS` inventado.
+
+> El preflight **no emite veredictos**: riesgo, esfuerzo, coherencia y severidad siguen siendo del revisor.
 
 ---
 
@@ -44,8 +47,9 @@ Antes de enviar el diff al subagente o analizarlo:
 Al delegar con la herramienta de subagente del entorno (ej. `subagent_run` en Pi; si el agente anfitrión no soporta subagentes, ejecutar las mismas 4 fases inline manteniendo el filtro del Paso 0):
 - **Entregar únicamente**:
   1. Intención (título/descripción de la PR o mensajes de commit/tarea).
-  2. Diff filtrado (Paso 0).
+  2. Diff filtrado (Paso 0), **completo** para los archivos revisables.
   3. Reglas aplicables (`.git-mentor.md` > Engram > defaults).
+  4. Bloque de hechos del preflight (`references/pr-preflight.md`).
 - **Permiso read-only sobre el repo**: el subagente puede leer archivos vecinos, tipos y callers para verificar contexto y evitar falsos positivos, pero **tiene prohibido editar archivos o ejecutar acciones destructivas**.
 
 ---
@@ -60,7 +64,7 @@ Al delegar con la herramienta de subagente del entorno (ej. `subagent_run` en Pi
 ### Fase 2 — Agrupación por temas e impacto
 - Agrupar los archivos cambiados por módulo o responsabilidad (no por orden alfabético).
 - Estimar el **riesgo de merge** (`Bajo` | `Medio` | `Alto`) con justificación breve (superficie tocada, contratos públicos, migraciones, concurrencia, cobertura de tests).
-- Estimar el **esfuerzo de revisión** (`1/5` a `5/5` + tiempo aproximado para un revisor humano) según complejidad y superficie del diff.
+- Estimar el **esfuerzo de revisión** (`1/5` a `5/5` + tiempo aproximado para un revisor humano) según complejidad y superficie del diff, usando las métricas del preflight como piso, no como veredicto.
 - Incluir un diagrama Mermaid chico **solo si** el cambio cruza 3+ módulos o modifica flujos/contratos críticos.
 
 ### Fase 3 — Auditoría técnica y reglas locales

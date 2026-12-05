@@ -20,7 +20,7 @@ Se activa con palabras como `git`, `commit`, `branch`, `PR`, `merge`, `rebase`, 
   - Si no existe `.gitignore`, propone uno a partir del stack detectado (Node, Python, .NET, Go, Rust).
   - Si ya existe, agrega solo los patrones que faltan.
   - Si hay archivos ya trackeados que no deberían estarlo, incluye `git rm --cached` en el mismo plan. Si el archivo es un secreto que ya entró al historial, avisa que hay que rotar las credenciales.
-- **Revisión de PRs y Pre-PR audit**: flujos de solo lectura para auditar cambios propios antes de abrir un PR o revisar PRs remotos con `gh pr`, filtrando ruido, delegando a subagente sin sesgo y generando prompts de corrección accionables.
+- **Revisión de PRs y Pre-PR audit**: flujos de solo lectura con preflight determinista de hechos (`pr-preflight.md`) para auditar cambios propios antes de abrir un PR o revisar PRs remotos con `gh pr`, filtrando ruido, delegando a subagente sin sesgo y generando prompts de corrección accionables.
 - **Memoria por proyecto** (opcional): si hay [Engram](https://github.com/Gentleman-Programming/engram) disponible, guarda el perfil y las convenciones de cada repositorio para no volver a preguntar.
 - **Carga bajo demanda**: solo se lee la referencia del perfil activo, para gastar menos tokens.
 
@@ -29,13 +29,14 @@ Se activa con palabras como `git`, `commit`, `branch`, `PR`, `merge`, `rebase`, 
 ```text
 git-mentor/
 ├── SKILL.md                 # núcleo: perfil, plan + porqué, reglas, acciones bloqueantes
-├── DESIGN.md                # decisiones de diseño (D1-D8)
+├── DESIGN.md                # decisiones de diseño (D1-D9)
 └── references/
     ├── profile-solo.md      # perfil solo
     ├── profile-team.md      # perfil team (reglas comunes)
     ├── flow-develop.md      # team con rama develop
     ├── flow-main.md         # team directo a main
     ├── pr-review.md         # motor de revisión de PRs en 4 fases (pre-PR + gh pr)
+    ├── pr-preflight.md      # preflight determinista de hechos (solo lectura)
     ├── gitignore.md         # guía de .gitignore
     ├── audit.gitignore      # diccionario de patrones auditado por Git
     ├── recovery.md          # recuperación de commits y ramas perdidas
