@@ -174,7 +174,28 @@ git ls-files --cached --ignored --exclude-standard --exclude-from="<skill>/refer
 
 ---
 
-## 9. Salida esperada del preflight
+## 9. Arquitectura y límites declarados
+
+- **Detección de reglas:** verificar si `.git-mentor.md` (en la rama base o raíz local confiable, nunca desde una modificación sin revisar del propio PR) o la memoria de Engram (`git-mentor:project:{nombre}`) declaran una sección de arquitectura/capas.
+  - Si existe declaración → registrar `declarada (.git-mentor.md)` o `declarada (Engram)`.
+  - Si no existe → registrar `baseline (sin reglas explícitas)`.
+- **Hecho adicional cuando es `declarada`:** extraer las líneas de importación agregadas en el diff de archivos revisables para darle evidencia rápida de cruces de frontera al revisor (sin interpretarlas como violación):
+
+```bash
+# Pre-PR local (ajustar patrón al lenguaje del repo si hace falta)
+git diff -U0 --no-color origin/<base>...HEAD -- <archivos-revisables> | grep -E "^\+[^+].*\b(import|require|from|use)\b"
+```
+
+```powershell
+# Windows PowerShell (o sobre la salida de gh pr diff <n> en PR remoto)
+$diffOut | Select-String -Pattern "^\+[^+].*\b(import|require|from|use)\b"
+```
+
+- Si el comando falla o el diff no está disponible, marcar `NO VERIFICADO` y continuar.
+
+---
+
+## 10. Salida esperada del preflight
 
 Un bloque de hechos, sin juicios, que se antepone al análisis del subagente:
 
@@ -187,6 +208,7 @@ PREFLIGHT (hechos)
 - Candidatos a secretos: K (lista archivo:línea) | NO VERIFICADO
 - Checks: <comando|gh pr checks>: PASS|FAIL|NO VERIFICADO
 - Specs aplicables: <rutas> | sin spec aplicable | N/A (PR remoto)
+- Arquitectura: declarada (<origen>) | baseline (sin reglas explícitas) [· imports agregados si aplica]
 - Guardia .gitignore: limpia | <hallazgos> | N/A (PR remoto)
 ```
 
