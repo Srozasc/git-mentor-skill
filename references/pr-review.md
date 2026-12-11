@@ -22,6 +22,20 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 
 > **Repos de clientes:** si las reglas son solo personales y el cliente no usa `.git-mentor.md`, guardarlas en Engram o ignorarlas en `.git/info/exclude` — nunca commitear archivos propios sin permiso.
 
+### Declaración opcional de arquitectura
+Si el proyecto sigue un estilo y límites de capas definidos, puede declararlos en `.git-mentor.md` o en Engram (`git-mentor:project:{nombre}`), por ejemplo:
+
+```yaml
+architecture:
+  style: hexagonal # clean | layered | vertical-slice
+  layers:
+    domain: [] # no importa otras capas ni SDKs externos
+    application: [domain]
+    infrastructure: [application, domain]
+```
+
+Si no hay declaración explícita, la Fase 3 aplica el modo **baseline** de arquitectura limpia (criterios universales de bajo acoplamiento sin exigir carpetas o patrones que el repo no usa).
+
 ### Aislamiento de credenciales (clientes)
 - **Git / SSH**: usar carpetas dedicadas con `includeIf` en `~/.gitconfig` (en Windows: `gitdir/i:C:/clientes/cliente-a/` con forward slashes y `/` final) apuntando a identidad y clave SSH propias.
 - **GitHub CLI (`gh`)**: usar `GH_CONFIG_DIR` por cliente con ruta absoluta o `$HOME` (nunca `~` dentro de comillas, porque ni el shell ni `gh` lo expanden):
@@ -36,7 +50,7 @@ Flujo analítico de solo lectura para auditar cambios antes de abrir un PR o rev
 Antes de enviar el diff al subagente o analizarlo, cargar `references/pr-preflight.md` y ejecutar su bloque de **hechos** (solo lectura, cero dependencias):
 1. Listar archivos tocados con `git diff --stat origin/<base>...HEAD` o `gh pr diff <n> --name-only`.
 2. Excluir del diff principal los archivos que coincidan con la lista canónica de ruido de `references/pr-preflight.md` (Sección 2) para no quemar contexto. Reportarlos solo como *"archivos omitidos por ruido"*.
-3. Registrar los hechos del preflight (rango, commits, módulos, formato de commits, candidatos a secretos, checks, specs aplicables, guardia `.gitignore`). Si un comando falla, marcar ese dato `NO VERIFICADO` y continuar: nunca un `PASS` inventado.
+3. Registrar los hechos del preflight (rango, commits, módulos, formato de commits, candidatos a secretos, checks, specs aplicables, arquitectura declarada/baseline, guardia `.gitignore`). Si un comando falla, marcar ese dato `NO VERIFICADO` y continuar: nunca un `PASS` inventado.
 
 > El preflight **no emite veredictos**: riesgo, esfuerzo, coherencia y severidad siguen siendo del revisor.
 
@@ -67,15 +81,22 @@ Al delegar con la herramienta de subagente del entorno (ej. `subagent_run` en Pi
 - Estimar el **esfuerzo de revisión** (`1/5` a `5/5` + tiempo aproximado para un revisor humano) según complejidad y superficie del diff, usando las métricas del preflight como piso, no como veredicto.
 - Incluir un diagrama Mermaid chico **solo si** el cambio cruza 3+ módulos o modifica flujos/contratos críticos.
 
-### Fase 3 — Auditoría técnica y reglas locales
+### Fase 3 — Auditoría técnica, arquitectura y reglas locales
 - Buscar: bugs lógicos, casos borde sin cubrir, problemas de seguridad (secretos, validación, permisos, inyección), regresiones y violaciones a las reglas locales.
 - Si el repo usa `openspec/specs/`, contrastar los cambios contra las specs vivas **únicamente de los módulos tocados en el diff** (nunca volcar carpetas enteras ni historial) para detectar cambios técnicamente prolijos que alteran contratos o decisiones sin diseño previo.
-- **Regla anti-ruido**: reportar solo hallazgos con **evidencia concreta** (`archivo:línea` + escenario de falla real o regla/spec explícita violada). Evitar nitpicks cosméticos sin impacto.
+- **Auditoría de arquitectura limpia** (según el modo reportado en el preflight):
+  - **Con capas declaradas** (`.git-mentor.md` o Engram): verificar cruces de frontera prohibidos (imports/dependencias entre capas usando los hechos del preflight como pista), fugas de DTOs o modelos de infraestructura hacia el dominio, e instanciación directa de adaptadores concretos donde el repo usa puertos/interfaces, además de los 4 criterios base.
+  - **Sin reglas explícitas (modo baseline):** auditar únicamente 4 invariantes universales (sin exigir carpetas o patrones que el proyecto no usa):
+    1. *Lógica de negocio separada del transporte y el I/O:* evitar reglas de negocio o cálculos complejos dentro de handlers HTTP, componentes de UI, comandos CLI o queries.
+    2. *Dependencias externas en los bordes:* evitar llamadas directas a DB, HTTP, filesystem, variables de entorno o SDKs mezcladas dentro de lógica pura cuando pueden inyectarse o encapsularse.
+    3. *Fronteras de datos:* no usar payloads crudos de request ni filas directas de DB como modelo central de negocio, ni exponer estructuras internas sin validación/mapeo en el borde.
+    4. *Cohesión práctica:* evitar funciones o módulos nuevos que mezclen parseo de entrada, reglas de negocio, persistencia y formateo de salida en un solo bloque.
+- **Regla anti-ruido**: reportar solo hallazgos con **evidencia concreta** (`archivo:línea` + escenario de falla real, frontera violada o impacto en acoplamiento/testabilidad). En modo baseline, marcar como **Mayor** solo cuando acopla un módulo clave o impide testear la lógica sin infraestructura, y como **Menor** cuando es una mejora clara de separación. Evitar nitpicks cosméticos o pedidos de reestructuración de carpetas sin impacto.
 
 ### Fase 4 — Hallazgos accionables
 Presentar los hallazgos ordenados por severidad:
 - **Crítico** (bloqueante: bug seguro, vulnerabilidad, pérdida de datos, contrato roto)
-- **Mayor** (alto riesgo: edge case probable, falta de test en lógica clave, violación de regla local importante)
+- **Mayor** (alto riesgo: edge case probable, falta de test en lógica clave, violación de regla local o frontera de arquitectura importante)
 - **Menor** (mejora clara sin riesgo de bloqueo)
 
 Para cada hallazgo **Crítico** y **Mayor**, incluir:
@@ -90,6 +111,7 @@ Cerrar el reporte con una tabla breve de estado:
 | Coherencia PR ↔ Diff | `PASS` / `FAIL` | — |
 | Tests / Lint / Types | `PASS` / `FAIL` / `NO VERIFICADO` | Indicar qué corrió o qué falta |
 | Seguridad y secretos | `PASS` / `FAIL` | — |
+| Arquitectura | `PASS` / `FAIL` / `N/A` | Declarada (`<origen>`) o baseline; `N/A` si no toca código ejecutable |
 | Reglas locales | `PASS` / `FAIL` / `N/A` | `.git-mentor.md` / Engram |
 
 ---
