@@ -110,6 +110,7 @@ Cerrar el reporte con una tabla breve de estado:
 |---|---|---|
 | Coherencia PR ↔ Diff | `PASS` / `FAIL` | — |
 | Tests / Lint / Types | `PASS` / `FAIL` / `NO VERIFICADO` | Indicar qué corrió o qué falta |
+| Revisión técnica / Bugs | `PASS` / `FAIL` | Hallazgos Críticos o Mayores de lógica/edge cases (0 bloqueantes = `PASS`) |
 | Seguridad y secretos | `PASS` / `FAIL` | — |
 | Arquitectura | `PASS` / `FAIL` / `N/A` | Declarada (`<origen>`) o baseline; `N/A` si no toca código ejecutable |
 | Reglas locales | `PASS` / `FAIL` / `N/A` | `.git-mentor.md` / Engram |
